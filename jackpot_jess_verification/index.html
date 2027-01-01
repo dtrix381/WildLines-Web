@@ -30,7 +30,16 @@ button{font:inherit}
 .header-label{font:700 12px/1.3 var(--body);text-transform:uppercase;letter-spacing:2px;color:var(--gold-light);border-left:1px solid #a66d33;padding-left:16px;text-align:right}
 main{width:min(1410px,100%);margin:auto;padding:34px clamp(18px,4vw,62px) 44px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.96fr);grid-template-areas:'banner verification' 'benefits verification';gap:18px clamp(30px,4vw,60px);align-items:start}
 .banner{grid-area:banner;margin:0;display:flex;justify-content:center;align-items:center;overflow:hidden;border-radius:16px;isolation:isolate;background:radial-gradient(ellipse,#450b2b 3%,transparent 73%)}
-.banner img{display:block;width:100%;aspect-ratio:1.95;object-fit:cover;object-position:center;border-radius:16px;mix-blend-mode:screen}
+.banner img {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    aspect-ratio: auto;
+    object-fit: contain;
+    object-position: center;
+    border-radius: 16px;
+}
 .benefits{grid-area:benefits;display:grid;gap:14px;padding:0 12px 0 8px}
 .benefit{display:grid;grid-template-columns:52px 1px minmax(0,1fr);align-items:center;gap:18px;min-height:53px}
 .perk-icon{display:grid;place-items:center;color:var(--gold);font-size:31px;text-shadow:0 0 20px #ff149384;line-height:1}
@@ -82,7 +91,7 @@ h1{font:700 clamp(28px,3.1vw,44px)/1.13 var(--heading);margin:0 0 10px;color:var
 @media(max-width:850px){
   .page-header{padding:13px 20px}.header-label{font-size:10px;letter-spacing:1px}
   main{max-width:620px;grid-template-columns:minmax(0,1fr);grid-template-areas:'banner' 'verification' 'benefits';gap:24px;padding:15px 20px 36px}
-  .banner{margin-bottom:-10px}.banner img{aspect-ratio:2.02}.verification{align-self:auto}.benefits{padding:7px 5px;gap:16px}.benefit{grid-template-columns:42px 1px 1fr;gap:12px}.benefit h2{font-size:21px}.perk-icon{font-size:28px}
+  .banner{margin-bottom:-10px}.verification{align-self:auto}.benefits{padding:7px 5px;gap:16px}.benefit{grid-template-columns:42px 1px 1fr;gap:12px}.benefit h2{font-size:21px}.perk-icon{font-size:28px}
 }
 @media(max-width:420px){
   .page-header{padding:12px 13px;gap:8px}.wordmark{font-size:20px;gap:5px}.header-label{font-size:9px;letter-spacing:.65px;padding-left:9px}
