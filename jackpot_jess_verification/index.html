@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://jackpot-jess.dtrix381.workers.dev">
+<title>Account Verification | Jackpot Jess</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg:#130c19; --panel:#211526; --line:#473345; --muted:#bcadbf;
+  --text:#fff8fc; --accent:#f4a2c9; --gold:#edc184; --green:#79d6ad;
+  --error:#ff9ab0;
+}
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+html { min-height:100%; background:var(--bg) }
+body {
+  margin:0; min-height:100vh; padding:40px 18px; display:grid; place-items:center;
+  color:var(--text); background:radial-gradient(ellipse at 50% -20%,#552c46 0%,transparent 58%),var(--bg);
+  font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  font-size:15px; line-height:1.55;
+}
+main {
+  width:min(100%,480px); padding:32px; border:1px solid var(--line);
+  border-radius:24px; background:var(--panel); box-shadow:0 24px 80px #0005;
+}
+.brand { display:flex; align-items:center; gap:12px; margin-bottom:28px }
+.mark {
+  width:42px; height:42px; display:grid; place-items:center; border:1px solid #bd847a;
+  border-radius:14px; color:var(--gold); font-size:25px; font-family:Georgia,serif; background:#32232c;
+}
+.brand-name { font-family:Georgia,serif; font-size:24px; font-style:italic; letter-spacing:-.5px; line-height:1.2; color:#f5dbbd }
+h1 { margin:0 0 8px; font-size:27px; letter-spacing:-.8px; line-height:1.25 }
+p { margin:0; color:var(--muted) }
+.status {
+  margin:24px 0 18px; border:1px solid #594453; padding:14px 16px;
+  border-radius:12px; color:#e8dbe7; background:#2a1d2e; overflow-wrap:anywhere;
+}
+.status[data-state="success"] { color:var(--green); border-color:#46795d; background:#1c3027 }
+.status[data-state="error"] { color:var(--error); border-color:#804659; background:#38212b }
+.status[data-state="loading"] { color:#efc6dc }
+.connection-list { display:grid; gap:10px }
+.connection {
+  width:100%; display:flex; align-items:center; gap:13px; text-align:left; padding:14px;
+  background:#2b1d31; border:1px solid #534258; color:var(--text); border-radius:12px; font:inherit;
+}
+.connection:not(:disabled) { cursor:pointer }
+.connection:not(:disabled):hover { border-color:var(--accent); background:#372439 }
+.connection:focus-visible { outline:3px solid var(--accent); outline-offset:3px }
+.connection:disabled { opacity:.65; cursor:default }
+.connection.done { opacity:1; border-color:#46795d }
+.service-icon { display:grid; place-items:center; width:36px; height:36px; border-radius:9px; font-weight:800; font-size:18px; flex:none }
+.discord-icon { background:#5865f2; color:white }
+.kick-icon { background:#53fc18; color:#152410 }
+.service { flex:1; min-width:0 }
+.service strong,.service small { display:block; overflow-wrap:anywhere }
+.service small { font-size:12px; color:var(--muted); margin-top:2px }
+.connection.done .service small { color:var(--green) }
+.arrow { font-size:20px; color:var(--accent) }
+.connection.done .arrow { color:var(--green) }
+.timer { display:flex; justify-content:space-between; align-items:center; margin:18px 0; color:var(--muted); font-size:12px }
+.timer strong { color:var(--gold); font-variant-numeric:tabular-nums }
+.privacy { font-size:12px; border-top:1px solid var(--line); padding-top:16px; margin-top:20px; line-height:1.7 }
+.retry { border:1px solid var(--line); border-radius:10px; background:transparent; color:var(--text); padding:10px 15px; font:inherit; cursor:pointer; margin-top:0 }
+.retry:focus-visible { outline:3px solid var(--accent) }
+@media(max-width:420px) { main { padding:24px; border-radius:18px } body { padding:20px 12px } h1 { font-size:24px } }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><span class="mark" aria-hidden="true">♢</span><span class="brand-name">Jackpot Jess</span></div>
+  <h1>Verify your accounts</h1>
+  <p>Connect Discord and Kick to unlock your Verified role, Jewel rewards and eligible Supporter perks.</p>
+  <div id="status" class="status" role="status" aria-live="polite" data-state="loading">Loading your verification session…</div>
+  <section id="connections" class="connection-list" aria-label="Connect accounts" hidden>
+    <button id="discord" class="connection" type="button" disabled>
+      <span class="service-icon discord-icon" aria-hidden="true">D</span>
+      <span class="service"><strong>Discord</strong><small id="discord-detail">Connect your Discord account</small></span>
+      <span class="arrow" id="discord-arrow" aria-hidden="true">→</span>
+    </button>
+    <button id="kick" class="connection" type="button" disabled>
+      <span class="service-icon kick-icon" aria-hidden="true">K</span>
+      <span class="service"><strong>Kick</strong><small id="kick-detail">Connect Discord first</small></span>
+      <span class="arrow" id="kick-arrow" aria-hidden="true">→</span>
+    </button>
+  </section>
+  <div class="timer" id="timer" hidden><span>Session expires in</span><strong id="countdown">--:--</strong></div>
+  <button id="retry" class="retry" type="button" hidden>Retry connection</button>
+  <p class="privacy">Only basic account identity is requested from Discord and Kick. We check your connection for VPNs and proxies. Never enter passwords or verification codes on this page.</p>
+</main>
+<script>
+"use strict";
+const API="https://jackpot-jess.dtrix381.workers.dev/api/verification/browser";
+const KEY="jackpot_jess_verification_session";
+const statusEl=document.getElementById("status"), connections=document.getElementById("connections"), retry=document.getElementById("retry"), timer=document.getElementById("timer");
+const discord=document.getElementById("discord"), kick=document.getElementById("kick");
+const result=new URLSearchParams(location.search).get("result");
+let token=null, expires=0, stopped=false, busy=false, pollHandle=null, timerHandle=null;
+function say(message,state="loading"){statusEl.textContent=message;statusEl.dataset.state=state;}
+function terminal(message,state="error"){
+  stopped=true;clearInterval(pollHandle);clearInterval(timerHandle);
+  connections.hidden=true;timer.hidden=true;retry.hidden=true;say(message,state);
+}
+try {
+  const incoming=new URLSearchParams(location.hash.slice(1)).get("session");
+  if(incoming!==null){
+    if(!/^[A-Za-z0-9_-]{43}$/.test(incoming)) throw Error("Invalid link");
+    sessionStorage.setItem(KEY,incoming);
+  }
+  token=sessionStorage.getItem(KEY);
+  history.replaceState(null,"",location.pathname);
+}catch{terminal("Open the private verification link from Discord in a browser that allows session storage.");}
+async function api(path,body){
+  const headers={Authorization:"Bearer "+token};
+  const opts={headers,cache:"no-store",referrerPolicy:"no-referrer"};
+  if(body!==undefined){opts.method="POST";headers["Content-Type"]="application/json";opts.body=JSON.stringify(body);}
+  const response=await fetch(API+path,opts);
+  let data={};try{data=await response.json();}catch{}
+  if(response.status===404){terminal("Your session has expired. Start again from the verification button in Discord.");throw Error("Expired");}
+  return {response,data};
+}
+function displayButtons(data){
+  connections.hidden=false;
+  discord.classList.toggle("done",!!data.discord_connected);
+  kick.classList.toggle("done",!!data.kick_connected);
+  discord.disabled=busy||!!data.discord_connected;
+  kick.disabled=busy||!data.discord_connected||!!data.kick_connected;
+  document.getElementById("discord-detail").textContent=data.discord_connected?(data.discord_username||"Connected"):"Connect your Discord account";
+  document.getElementById("kick-detail").textContent=data.kick_connected?(data.kick_username||"Connected"):data.discord_connected?"Connect your Kick account":"Connect Discord first";
+  document.getElementById("discord-arrow").textContent=data.discord_connected?"✓":"→";
+  document.getElementById("kick-arrow").textContent=data.kick_connected?"✓":"→";
+}
+function showSession(d,showResult=false){
+  expires=Number(d.expires_at)||expires;
+  if(d.status==="vpn_blocked"){terminal("VPN or proxy detected. Disconnect it and start a new verification from Discord.");return;}
+  if(d.status==="security_check_failed"){terminal("The connection security check could not be completed. Start again from Discord or contact support.");return;}
+  if(d.status==="duplicate_kick"){terminal("This Kick account is already linked to another Discord account. Contact Tech Support for assistance.");return;}
+  if(["rejected","cancelled","expired"].includes(d.status)){terminal("This verification is no longer active. Start again from Discord or contact Tech Support.");return;}
+  if(d.status==="review_required"){terminal("Your verification needs staff review. Please open a Tech Support ticket.","loading");return;}
+  if(d.status==="verified"){
+    if(d.role_synced){terminal("Verification successful! Your Discord role is synced. You're ready to earn Jewels.","success");}
+    else {connections.hidden=true;say("Accounts approved. Waiting for Jackpot Juice to synchronize your Discord role…");}
+    return;
+  }
+  if(d.status==="ready_for_bot_review"){displayButtons(d);discord.disabled=kick.disabled=true;say("Accounts connected. Waiting for Jackpot Juice to approve your verification…");return;}
+  if(d.security_check!=="clear"){connections.hidden=true;say("Checking your connection security…");return;}
+  displayButtons(d);
+  if(showResult && result==="discord_mismatch")say("The Discord account doesn't match the one that started verification. Connect the correct account.","error");
+  else if(showResult && ["discord_error","kick_error"].includes(result))say("Account connection was not completed. Please try the connection again.","error");
+  else if(!d.discord_connected)say("Connection check passed. Connect your Discord account to continue.");
+  else if(!d.kick_connected)say("Discord connected. Connect your Kick account to finish.");
+}
+async function refresh(initial=false){
+  if(stopped||busy)return;
+  busy=true;
+  try{
+    const {response,data}=await api("/session");
+    if(!response.ok) throw Error(data.error||"Could not check verification.");
+    if(initial && !["clear","blocked","error"].includes(data.security_check) && data.status==="pending"){
+      say("Checking your connection security…");
+      const check=await api("/security-check",{});
+      if(check.response.ok || check.data.status){showSession(check.data,true);}
+      else if(check.response.status===409 && String(check.data.error||"").includes("in progress")){say("Security check in progress…");retry.hidden=false;}
+      else{terminal(check.data.error||"Connection check failed. Start again from Discord.");}
+    }else{showSession(data,initial);}
+    if(!stopped){timer.hidden=false;retry.hidden=data.security_check!=="checking"&&retry.hidden;}
+  }catch(err){if(!stopped){say(err.message||"Cannot reach the verification service. Retry in a moment.","error");retry.hidden=false;}}
+  finally{busy=false;if(!stopped){discord.disabled=discord.classList.contains("done")||connections.hidden;kick.disabled=kick.classList.contains("done")||!discord.classList.contains("done")||connections.hidden;if(statusEl.textContent.startsWith("Accounts connected.")){discord.disabled=kick.disabled=true;}}}
+}
+async function connect(provider){
+  if(stopped||busy)return;
+  busy=true;discord.disabled=kick.disabled=true;
+  say("Opening "+(provider==="discord"?"Discord":"Kick")+" authorization…");
+  try{
+    const {response,data}=await api("/oauth",{provider});
+    if(!response.ok)throw Error(data.error||"Could not start authorization.");
+    const url=new URL(data.authorization_url);
+    if(url.protocol!=="https:"||url.hostname!==(provider==="discord"?"discord.com":"id.kick.com")||url.username||url.password)throw Error("Invalid authorization URL.");
+    location.assign(url.href);
+  }catch(err){if(!stopped){say(err.message||"Connection failed.","error");retry.hidden=false;}}
+  finally{busy=false;}
+}
+function tick(){
+  if(!expires||stopped)return;
+  const remain=Math.max(0,expires-Math.floor(Date.now()/1000));
+  document.getElementById("countdown").textContent=String(Math.floor(remain/60)).padStart(2,"0")+":"+String(remain%60).padStart(2,"0");
+  if(remain===0)terminal("Your verification session has expired. Start again from Discord.");
+}
+discord.addEventListener("click",()=>connect("discord"));
+kick.addEventListener("click",()=>connect("kick"));
+retry.addEventListener("click",()=>{retry.hidden=true;refresh(true);});
+if(!stopped){
+  if(!token||!/^[A-Za-z0-9_-]{43}$/.test(token))terminal("No active verification session. Open the private link from the Jackpot Jess Discord server.");
+  else if(result==="network_changed")terminal("Your network changed during authorization. Start again from Discord using one connection.");
+  else{refresh(true);pollHandle=setInterval(()=>refresh(false),5000);timerHandle=setInterval(tick,1000);}
+}
+</script>
+</body>
+</html>
