@@ -172,7 +172,7 @@ const el=id=>document.getElementById(id);
 const statusEl=el("status"), retry=el("retry"), timer=el("timer");
 const discord=el("discord"), kick=el("kick");
 const result=new URLSearchParams(location.search).get("result");
-let token=null, expires=0, stopped=false, busy=false, pollHandle=null, timerHandle=null, session=null;
+let token=null, expires=0, stopped=false, busy=false, pollHandle=null, timerHandle=null, session=null, lastPollAt=0;
 let oauthNotice=["discord_mismatch","discord_error","kick_error"].includes(result)?result:null;
 function say(message,state="loading"){
   statusEl.textContent=message;
@@ -183,7 +183,13 @@ function updateControls(){
   discord.disabled=!eligible||!!session?.discord_connected;
   kick.disabled=!eligible||!session?.discord_connected||!!session?.kick_connected;
 }
-function terminal(message,state="error"){
+function presentation(title="Become a Verified Member",description="Connect your Discord and Kick accounts to get started."){
+  el("verification-title").textContent=title;
+  const intro=document.querySelector(".intro");
+  if(intro) intro.textContent=description;
+}
+function terminal(message,state="error",title=null,description=null){
+  if(title) presentation(title,description||"Follow the information below.");
   stopped=true;
   clearInterval(pollHandle);clearInterval(timerHandle);
   timer.hidden=true;retry.hidden=true;updateControls();say(message,state);
@@ -205,7 +211,7 @@ async function api(path,body){
   if(body!==undefined){opts.method="POST";headers["Content-Type"]="application/json";opts.body=JSON.stringify(body);}
   const response=await fetch(API+path,opts);
   let data={};try{data=await response.json();}catch{}
-  if(response.status===404){terminal("Your session has expired. Start again from the verification button in Discord.");throw Error("Expired");}
+  if(response.status===404){terminal("Your verification link has expired. Return to Discord and request a fresh link.","error","Verification Session Expired","You can safely start verification again.");throw Error("Expired");}
   return {response,data};
 }
 function displayButtons(data){
@@ -222,25 +228,62 @@ function displayButtons(data){
 function showSession(d){
   session=d;expires=Number(d.expires_at)||expires;
   displayButtons(d);
-  if(d.status==="vpn_blocked"){terminal("VPN or proxy detected. Disconnect it and start a new verification from Discord.");return;}
-  if(d.status==="security_check_failed"){terminal("The connection security check could not be completed. Start again from Discord or contact support.");return;}
-  if(d.status==="duplicate_kick"){terminal("This Kick account is already linked. Contact Tech Support for assistance.");return;}
-  if(["rejected","cancelled","expired"].includes(d.status)){terminal("This verification is no longer active. Start again from Discord or contact Tech Support.");return;}
-  if(d.status==="review_required"){terminal("Your verification needs staff review. Please open a Tech Support ticket.","info");return;}
-  if(d.status==="verified"){
-    if(d.role_synced)terminal("Verification successful! Your Discord role is synced. You're ready to earn Jewels.","success");
-    else say("Accounts approved. Waiting for Jackpot Juice to synchronize your Discord role…");
+  if(d.status==="vpn_blocked"){
+    terminal("Disconnect any VPN or proxy, then request a new secure verification link from Discord.",
+      "error","VPN / Proxy Detected","For community security, verification cannot continue on this connection.");return;
+  }
+  if(d.status==="security_check_failed"){
+    terminal("We could not complete the connection security check. Please start again later or open a Tech Support ticket.",
+      "error","Security Check Unavailable","Your accounts have not been linked.");return;
+  }
+  if(d.status==="duplicate_kick"){
+    terminal("Each Kick account can be linked to only one Discord account. Open a Tech Support ticket if this is your account.",
+      "error","Account Already Linked","We couldn't complete your verification.");return;
+  }
+  if(d.status==="rejected"){
+    terminal("This verification request was not approved. If you believe this was a mistake, please contact Tech Support.",
+      "error","Verification Not Approved","Your accounts have not been newly linked.");return;
+  }
+  if(["cancelled","expired"].includes(d.status)){
+    terminal("Return to the verification panel in Discord to request a new secure link.",
+      "error",d.status==="expired"?"Verification Session Expired":"Verification Cancelled","This verification session is no longer active.");return;
+  }
+  if(d.status==="review_required"){
+    presentation("Verification Under Review","Your Discord and Kick accounts are connected. A moderator needs to review this request.");
+    say("Your request has been sent to the verification team. You may keep this page open or return before the review deadline. Please contact Tech Support if you need assistance.","info");
     return;
   }
-  if(d.status==="ready_for_bot_review"){say("Accounts connected. Waiting for Jackpot Juice to approve your verification…");return;}
+  if(d.status==="verified"){
+    if(d.role_synced){
+      const name=d.kick_username||"verified member";
+      const manual=d.nickname_status==="owner_manual";
+      terminal(manual?
+        "Your Verified role is active. Discord requires the server owner to set their own nickname to "+name+". You can now earn Jewels.":
+        "Your Verified role is active and your server nickname is synchronized with your Kick username. You're ready to earn Jewels!",
+        "success","You're Verified!","Welcome to the Jackpot Jess community, "+name+"!");
+    }else{
+      presentation("Finishing Verification","Your accounts are approved. Jackpot Juice is completing the last step.");
+      say("Waiting for the bot to assign your Verified role and synchronize your server nickname. Please keep this page open.");
+    }
+    return;
+  }
+  if(d.status==="ready_for_bot_review"){
+    presentation("Checking Your Accounts","Both accounts are connected. We're confirming your identity.");
+    say("Waiting for Jackpot Juice to approve your verification…");return;
+  }
+  presentation();
   if(d.security_check!=="clear"){say("Checking your connection security…");return;}
-  if(oauthNotice==="discord_mismatch"&&!d.discord_connected)say("The Discord account doesn't match the one that started verification. Connect the correct account.","error");
-  else if((oauthNotice==="discord_error"&&!d.discord_connected)||(oauthNotice==="kick_error"&&!d.kick_connected))say("Account connection was not completed. Please try the connection again.","error");
+  if(oauthNotice==="discord_mismatch"&&!d.discord_connected)
+    say("The Discord account you authorized does not match the account that started verification. Please connect the correct Discord account.","error");
+  else if((oauthNotice==="discord_error"&&!d.discord_connected)||(oauthNotice==="kick_error"&&!d.kick_connected))
+    say("Account authorization was not completed. You can safely retry the connection.","error");
   else if(!d.discord_connected)say("Connection security check passed. Connect your Discord account to continue.","success");
-  else if(!d.kick_connected)say("Discord connected. Connect your Kick account to finish.","success");
+  else if(!d.kick_connected)say("Discord connected successfully. Connect your Kick account to finish.","success");
 }
 async function refresh(initial=false){
   if(stopped||busy)return;
+  if(!initial&&session?.status==="review_required"&&Date.now()-lastPollAt<30000)return;
+  lastPollAt=Date.now();
   busy=true;updateControls();retry.hidden=true;
   try{
     const {response,data}=await api("/session");
@@ -277,8 +320,11 @@ async function connect(provider){
 function tick(){
   if(!expires||stopped)return;
   const remain=Math.max(0,expires-Math.floor(Date.now()/1000));
-  el("countdown").textContent=String(Math.floor(remain/60)).padStart(2,"0")+":"+String(remain%60).padStart(2,"0");
-  if(remain===0)terminal("Your verification session has expired. Start again from Discord.");
+  const hours=Math.floor(remain/3600), mins=Math.floor((remain%3600)/60), secs=remain%60;
+  const pad=n=>String(n).padStart(2,"0");
+  el("countdown").textContent=(hours?pad(hours)+":":"")+pad(mins)+":"+pad(secs);
+  if(remain===0)terminal("Return to the Discord verification panel and request a fresh secure link.","error",
+    "Verification Session Expired","This verification session is no longer active.");
 }
 discord.addEventListener("click",()=>connect("discord"));
 kick.addEventListener("click",()=>connect("kick"));
@@ -286,7 +332,7 @@ retry.addEventListener("click",()=>refresh(true));
 window.addEventListener("pageshow",event=>{if(event.persisted&&!stopped){busy=false;refresh(true);}});
 if(!stopped){
   if(!token||!/^[A-Za-z0-9_-]{43}$/.test(token))terminal("No active verification session. Open the private verification link from Discord to continue.","info");
-  else if(result==="network_changed")terminal("Your network changed during authorization. Start again from Discord using one connection.");
+  else if(result==="network_changed")terminal("Keep the same network connection throughout verification. Return to Discord and request a new link.","error","Connection Changed","We could not confirm that the authorization used the same connection.");
   else{refresh(true);pollHandle=setInterval(()=>refresh(false),5000);timerHandle=setInterval(tick,1000);}
 }
 </script>
